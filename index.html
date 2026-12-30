@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f5">
+  <meta name="description" content="交互式 Dijkstra 最短路径算法可视化演示">
+  <title>Dijkstra · 最短路径实验室</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #162d31;
+      --muted: #718184;
+      --line: #e7ece9;
+      --paper: #ffffff;
+      --canvas: #f5f7f5;
+      --teal: #087e78;
+      --teal-deep: #075c59;
+      --mint: #d9f3eb;
+      --lime: #c6ed6d;
+      --amber: #e8a94b;
+      --coral: #e97661;
+      --shadow: 0 14px 36px rgba(32, 62, 57, .055);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, select, input { font: inherit; }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 3px solid rgba(8, 126, 120, .25);
+      outline-offset: 2px;
+    }
+    .shell { max-width: 1240px; margin: 0 auto; padding: 0 34px 48px; }
+    .topbar { height: 74px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e8edeb; }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 720; letter-spacing: -.025em; }
+    .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: var(--ink); color: var(--lime); font-size: 15px; font-weight: 800; }
+    .brand-name { font-size: 15px; }
+    .top-meta { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
+    .meta-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 3px #d9f3eb; }
+    .intro { padding: 31px 0 24px; }
+    .eyebrow { display: flex; align-items: center; gap: 8px; color: var(--teal); font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    .eyebrow::before { content: ""; width: 18px; height: 1px; background: var(--teal); }
+    h1 { margin: 10px 0 7px; font-size: clamp(27px, 3vw, 36px); line-height: 1.17; letter-spacing: -.055em; font-weight: 750; }
+    .intro-copy { margin: 0; max-width: 630px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(320px, .9fr); align-items: start; gap: 18px; }
+    .left-col, .right-col { display: grid; gap: 16px; min-width: 0; }
+    .card { background: var(--paper); border: 1px solid #e9eeeb; border-radius: 16px; box-shadow: var(--shadow); }
+    .graph-card { overflow: hidden; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 20px 22px 0; }
+    .card-title { margin: 0; font-size: 14px; font-weight: 720; letter-spacing: -.02em; }
+    .card-subtitle { margin-top: 4px; color: var(--muted); font-size: 11px; }
+    .status-pill { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; border: 1px solid #e5ebe8; border-radius: 100px; padding: 6px 10px; background: #fbfcfb; color: #5f7274; font-size: 10px; font-weight: 650; }
+    .status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #a8b4b2; }
+    .status-pill.running { color: var(--teal-deep); border-color: #ccebe2; background: #f2fbf7; }
+    .status-pill.running::before { background: var(--teal); animation: pulse 1.1s infinite; }
+    .status-pill.done { color: #52770c; border-color: #dcebbf; background: #f7fbe9; }
+    .status-pill.done::before { background: #78a923; }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(8,126,120,.12); } }
+    .graph-wrap { padding: 6px 14px 0; }
+    #graph { display: block; width: 100%; height: auto; overflow: visible; }
+    .edge-line { stroke: #dce5e1; stroke-width: 2.2; transition: stroke .25s, stroke-width .25s; }
+    .edge-line.seen { stroke: #8fb5aa; stroke-width: 2.8; }
+    .edge-line.active { stroke: var(--amber); stroke-width: 4; }
+    .edge-line.path { stroke: var(--teal); stroke-width: 4.2; }
+    .edge-label-bg { fill: white; stroke: #e5ece8; stroke-width: 1; }
+    .edge-label { fill: #587072; font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+    .node-halo { fill: none; stroke: #dbeee8; stroke-width: 8; opacity: 0; transition: opacity .2s; }
+    .node-circle { fill: #fff; stroke: #ccd9d5; stroke-width: 2; transition: fill .2s, stroke .2s, r .2s; }
+    .node-group.settled .node-circle { fill: #eaf7f1; stroke: #71b5a0; }
+    .node-group.current .node-halo { opacity: 1; }
+    .node-group.current .node-circle { stroke: var(--teal); stroke-width: 3; }
+    .node-group.source .node-circle { fill: var(--ink); stroke: var(--ink); }
+    .node-group.source .node-name, .node-group.source .node-dist { fill: #fff; }
+    .node-group.path-node:not(.source) .node-circle { fill: #f4f9dd; stroke: #9bbc44; }
+    .node-name { fill: var(--ink); font-size: 13px; font-weight: 780; text-anchor: middle; dominant-baseline: central; }
+    .node-dist { fill: #66807f; font-size: 9px; font-weight: 650; text-anchor: middle; }
+    .graph-footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; border-top: 1px solid #eff2f0; padding: 14px 21px 16px; }
+    .legend { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; color: #718184; font-size: 10px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-dot { width: 8px; height: 8px; display: inline-block; border: 1.5px solid #9bb1aa; border-radius: 50%; background: #fff; }
+    .legend-dot.visited { background: #eaf7f1; border-color: #71b5a0; }
+    .legend-dot.active { background: var(--teal); border-color: var(--teal); }
+    .graph-summary { color: #879393; font-size: 10px; }
+    .controls { padding: 19px 20px 18px; }
+    .controls-top { display: flex; align-items: center; justify-content: space-between; }
+    .controls-top .card-title { font-size: 14px; }
+    .keyboard-note { color: #9aa5a3; font-size: 10px; }
+    .select-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 17px; }
+    .field label { display: block; margin-bottom: 7px; color: #788787; font-size: 10px; font-weight: 650; }
+    .select-wrap { position: relative; }
+    select { width: 100%; height: 38px; appearance: none; border: 1px solid #e2e9e5; border-radius: 9px; padding: 0 31px 0 11px; color: var(--ink); background: #fbfcfb; font-size: 12px; font-weight: 650; cursor: pointer; }
+    .select-wrap::after { position: absolute; top: 11px; right: 12px; content: "⌄"; color: #718184; pointer-events: none; }
+    .transport { display: grid; grid-template-columns: 1fr 42px 42px; gap: 8px; margin-top: 16px; }
+    .btn { height: 39px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid #e1e9e5; border-radius: 9px; background: #fff; color: #53696a; font-size: 12px; font-weight: 690; cursor: pointer; transition: .15s ease; }
+    .btn:hover:not(:disabled) { border-color: #a9c9bf; background: #f6fbf8; color: var(--teal-deep); }
+    .btn:disabled { opacity: .42; cursor: not-allowed; }
+    .btn-primary { border-color: var(--teal); background: var(--teal); color: #fff; }
+    .btn-primary:hover:not(:disabled) { border-color: var(--teal-deep); background: var(--teal-deep); color: #fff; }
+    .btn-icon { width: 42px; font-size: 14px; }
+    .speed-row { display: flex; align-items: center; gap: 11px; margin-top: 15px; color: #81908f; font-size: 10px; }
+    .speed-row input { flex: 1; height: 3px; accent-color: var(--teal); cursor: pointer; }
+    .speed-value { width: 30px; color: #607575; text-align: right; font-variant-numeric: tabular-nums; }
+    .step-card { padding: 17px 20px 18px; }
+    .step-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .step-heading .card-title { font-size: 12px; }
+    .step-count { color: #869391; font-size: 10px; font-variant-numeric: tabular-nums; }
+    .progress-track { height: 3px; overflow: hidden; margin: 13px 0 15px; border-radius: 4px; background: #edf1ef; }
+    .progress-fill { width: 0; height: 100%; border-radius: inherit; background: var(--teal); transition: width .25s ease; }
+    .step-copy { min-height: 40px; color: #526667; font-size: 12px; line-height: 1.65; }
+    .step-copy strong { color: var(--teal-deep); font-weight: 720; }
+    .code-block { display: grid; gap: 2px; margin-top: 12px; border-radius: 9px; padding: 9px 10px; background: #f7f9f8; color: #82908f; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 9px; line-height: 1.75; }
+    .code-line { padding: 0 5px; border-radius: 4px; white-space: pre; }
+    .code-line.active { background: #e7f4ef; color: #087e78; font-weight: 750; }
+    .distance-card { overflow: hidden; }
+    .distance-head { display: flex; align-items: baseline; justify-content: space-between; padding: 17px 20px 11px; }
+    .distance-head .card-title { font-size: 12px; }
+    .distance-head span { color: #9aa5a3; font-size: 10px; }
+    .distance-list { border-top: 1px solid #eff2f0; }
+    .distance-row { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; min-height: 34px; padding: 0 20px; border-bottom: 1px solid #f0f3f1; color: #718184; font-size: 10px; }
+    .distance-row:last-child { border-bottom: 0; }
+    .distance-row.header { min-height: 29px; background: #fbfcfb; color: #a0aaa8; font-size: 9px; }
+    .distance-node { display: flex; align-items: center; gap: 7px; color: #435c5e; font-weight: 670; }
+    .mini-node { width: 19px; height: 19px; display: grid; place-items: center; border: 1px solid #dce6e2; border-radius: 7px; background: #fff; color: #53706e; font-size: 9px; font-weight: 750; }
+    .mini-node.settled { border-color: #cce5dc; background: #eaf7f1; color: var(--teal-deep); }
+    .dist-value { color: #40595a; font-variant-numeric: tabular-nums; }
+    .dist-value.infinite { color: #adb8b5; }
+    .predecessor { color: #899795; }
+    .explain { padding: 15px 18px; border: 1px solid #e4eee8; border-radius: 12px; background: #f0f7f2; color: #5d7771; font-size: 10px; line-height: 1.6; }
+    .explain b { color: #37685d; }
+    .footer-note { padding-top: 17px; color: #9ba6a3; font-size: 10px; text-align: center; }
+    @media (max-width: 850px) {
+      .shell { padding-right: 22px; padding-left: 22px; }
+      .workspace { grid-template-columns: minmax(0, 1.2fr) minmax(290px, .9fr); gap: 13px; }
+      .card-head { padding-right: 17px; padding-left: 17px; }
+      .graph-footer { padding-right: 16px; padding-left: 16px; }
+    }
+    @media (max-width: 680px) {
+      .shell { padding: 0 15px 30px; }
+      .topbar { height: 62px; }
+      .top-meta { font-size: 10px; }
+      .intro { padding: 24px 0 19px; }
+      .intro-copy { font-size: 12px; }
+      .workspace { grid-template-columns: 1fr; }
+      .right-col { grid-template-columns: 1fr; }
+      .graph-wrap { padding-right: 4px; padding-left: 4px; }
+      .graph-footer { gap: 8px; }
+      .graph-summary { width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">D.</span><span class="brand-name">算法小实验</span></div>
+      <div class="top-meta"><span class="meta-dot" aria-hidden="true"></span><span>交互式学习 · 图论</span></div>
+    </header>
+
+    <main>
+      <section class="intro" aria-labelledby="page-title">
+        <div class="eyebrow">Shortest path / 01</div>
+        <h1 id="page-title">把最短路径，走给你看。</h1>
+        <p class="intro-copy">从一个起点出发，Dijkstra 每次确认“目前最近”的节点，再尝试松弛它的邻边。按步观察距离如何更新，直到找到通往终点的最短路。</p>
+      </section>
+
+      <div class="workspace">
+        <div class="left-col">
+          <section class="card graph-card" aria-labelledby="graph-title">
+            <div class="card-head">
+              <div><h2 class="card-title" id="graph-title">路径网络</h2><div class="card-subtitle">无向加权图 · 边上的数字代表通行代价</div></div>
+              <span class="status-pill" id="status-pill" role="status" aria-live="polite">准备开始</span>
+            </div>
+            <div class="graph-wrap">
+              <svg id="graph" viewBox="0 0 680 420" role="img" aria-label="包含 A 至 F 六个节点的加权无向图"></svg>
+            </div>
+            <div class="graph-footer">
+              <div class="legend" aria-label="图例">
+                <span class="legend-item"><i class="legend-dot"></i>未访问</span>
+                <span class="legend-item"><i class="legend-dot visited"></i>已确定</span>
+                <span class="legend-item"><i class="legend-dot active"></i>当前节点</span>
+              </div>
+              <div class="graph-summary">6 个节点 <span aria-hidden="true">·</span> 9 条边 <span aria-hidden="true">·</span> 非负权重</div>
+            </div>
+          </section>
+          <div class="explain"><b>为什么要选最近的未访问节点？</b> 边权非负时，当前距离最小的未访问节点不可能再被绕路变得更短，因此它的最短距离可以被安全地确定。</div>
+        </div>
+
+        <aside class="right-col" aria-label="算法控制与运行状态">
+          <section class="card controls" aria-labelledby="controls-title">
+            <div class="controls-top"><h2 class="card-title" id="controls-title">实验台</h2><span class="keyboard-note">空格键单步 / 暂停</span></div>
+            <div class="select-row">
+              <div class="field"><label for="source-select">起点</label><div class="select-wrap"><select id="source-select" aria-label="选择起点"></select></div></div>
+              <div class="field"><label for="target-select">目标节点</label><div class="select-wrap"><select id="target-select" aria-label="选择目标节点"></select></div></div>
+            </div>
+            <div class="transport">
+              <button class="btn btn-primary" id="play-button" type="button"><span id="play-icon" aria-hidden="true">▶</span><span id="play-label">开始演示</span></button>
+              <button class="btn btn-icon" id="step-button" type="button" aria-label="前进一步" title="前进一步">▸|</button>
+              <button class="btn btn-icon" id="reset-button" type="button" aria-label="重置演示" title="重置">↺</button>
+            </div>
+            <div class="speed-row"><span>慢</span><input id="speed-input" type="range" min="1" max="5" value="3" aria-label="动画速度"><span>快</span><span class="speed-value" id="speed-value">1.0×</span></div>
+          </section>
+
+          <section class="card step-card" aria-labelledby="step-title">
+            <div class="step-heading"><h2 class="card-title" id="step-title">算法正在做什么</h2><span class="step-count" id="step-count">第 0 / 0 步</span></div>
+            <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+            <div class="step-copy" id="step-copy" aria-live="polite">选择起点与目标，然后开始演示，或按 <strong>前进一步</strong> 手动探索。</div>
+            <div class="code-block" aria-label="Dijkstra 算法伪代码">
+              <div class="code-line" data-line="init">dist[起点] = 0，其余 = ∞</div>
+              <div class="code-line" data-line="choose">重复：选取 dist 最小的未访问节点</div>
+              <div class="code-line" data-line="settle">将该节点标记为已确定</div>
+              <div class="code-line" data-line="relax">对每条邻边：尝试更新距离</div>
+              <div class="code-line" data-line="finish">直到没有可访问的节点</div>
+            </div>
+          </section>
+
+          <section class="card distance-card" aria-labelledby="distance-title">
+            <div class="distance-head"><h2 class="card-title" id="distance-title">最短距离表</h2><span>从起点累计</span></div>
+            <div class="distance-list" id="distance-list" role="table" aria-label="各节点的暂定最短距离">
+              <div class="distance-row header" role="row"><span role="columnheader">节点</span><span role="columnheader">当前距离</span><span role="columnheader">前驱</span></div>
+            </div>
+          </section>
+        </aside>
+      </div>
+      <footer class="footer-note">Dijkstra 适用于边权非负的图 · 试着更换起点，比较路径如何变化</footer>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+      const nodes = [
+        { id: "A", x: 105, y: 100 }, { id: "B", x: 335, y: 72 },
+        { id: "C", x: 570, y: 130 }, { id: "D", x: 130, y: 322 },
+        { id: "E", x: 355, y: 282 }, { id: "F", x: 570, y: 340 }
+      ];
+      const edges = [
+        { a: "A", b: "B", w: 4 }, { a: "A", b: "C", w: 2 },
+        { a: "A", b: "D", w: 7 }, { a: "B", b: "C", w: 1 },
+        { a: "B", b: "D", w: 5 }, { a: "B", b: "E", w: 10 },
+        { a: "C", b: "E", w: 3 }, { a: "D", b: "E", w: 2 },
+        { a: "E", b: "F", w: 3 }
+      ];
+      const byId = Object.fromEntries(nodes.map(node => [node.id, node]));
+      const graph = document.getElementById("graph");
+      const sourceSelect = document.getElementById("source-select");
+      const targetSelect = document.getElementById("target-select");
+      const playButton = document.getElementById("play-button");
+      const stepButton = document.getElementById("step-button");
+      const resetButton = document.getElementById("reset-button");
+      const speedInput = document.getElementById("speed-input");
+      const ns = "http://www.w3.org/2000/svg";
+      let events = [];
+      let stepIndex = 0;
+      let timer = null;
+      let speed = 1;
+      let current = null;
+      let distances = {};
+      let previous = {};
+      let settled = new Set();
+      let activeEdge = null;
+      let seenEdges = new Set();
+      let finalPath = [];
+
+      function edgeKey(a, b) { return [a, b].sort().join(""); }
+      function svgEl(tag, attrs = {}) {
+        const el = document.createElementNS(ns, tag);
+        for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+        return el;
+      }
+      function buildGraph() {
+        graph.replaceChildren();
+        const edgeLayer = svgEl("g", { "aria-hidden": "true" });
+        for (const edge of edges) {
+          const from = byId[edge.a], to = byId[edge.b];
+          const line = svgEl("line", { x1: from.x, y1: from.y, x2: to.x, y2: to.y, class: "edge-line", "data-edge": edgeKey(edge.a, edge.b) });
+          edgeLayer.append(line);
+          const mx = (from.x + to.x) / 2, my = (from.y + to.y) / 2;
+          const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy);
+          const ox = len ? -dy / len * 12 : 0, oy = len ? dx / len * 12 : 0;
+          const label = svgEl("g", { "aria-hidden": "true" });
+          label.append(svgEl("rect", { x: mx + ox - 12, y: my + oy - 8, width: 24, height: 16, rx: 7, class: "edge-label-bg" }));
+          const text = svgEl("text", { x: mx + ox, y: my + oy + .5, class: "edge-label" });
+          text.textContent = edge.w;
+          label.append(text);
+          edgeLayer.append(label);
+        }
+        graph.append(edgeLayer);
+        const nodeLayer = svgEl("g");
+        for (const node of nodes) {
+          const group = svgEl("g", { class: "node-group", "data-node": node.id, role: "img", "aria-label": `节点 ${node.id}` });
+          group.append(svgEl("circle", { cx: node.x, cy: node.y, r: 34, class: "node-halo" }));
+          group.append(svgEl("circle", { cx: node.x, cy: node.y, r: 27, class: "node-circle" }));
+          const name = svgEl("text", { x: node.x, y: node.y - 3, class: "node-name" });
+          name.textContent = node.id;
+          const dist = svgEl("text", { x: node.x, y: node.y + 14, class: "node-dist", "data-node-dist": node.id });
+          group.append(name, dist);
+          nodeLayer.append(group);
+        }
+        graph.append(nodeLayer);
+      }
+      function populateSelects() {
+        for (const [select, selected] of [[sourceSelect, "A"], [targetSelect, "F"]]) {
+          select.replaceChildren();
+          for (const node of nodes) {
+            const option = document.createElement("option");
+            option.value = node.id;
+            option.textContent = node.id;
+            option.selected = node.id === selected;
+            select.append(option);
+          }
+        }
+      }
+      function snapshot(line, text, extra = {}) {
+        events.push({
+          line, text, distances: { ...distances }, previous: { ...previous },
+          settled: [...settled], active: current, activeEdge, seenEdges: [...seenEdges], ...extra
+        });
+      }
+      function calculate() {
+        events = [];
+        const source = sourceSelect.value;
+        distances = Object.fromEntries(nodes.map(node => [node.id, Infinity]));
+        previous = {};
+        settled = new Set();
+        activeEdge = null;
+        seenEdges = new Set();
+        finalPath = [];
+        current = null;
+        distances[source] = 0;
+        snapshot("init", `起点 <strong>${source}</strong> 的距离设为 0，其余节点暂时不可达（∞）。`);
+        const adjacency = Object.fromEntries(nodes.map(node => [node.id, []]));
+        for (const edge of edges) {
+          adjacency[edge.a].push({ to: edge.b, weight: edge.w });
+          adjacency[edge.b].push({ to: edge.a, weight: edge.w });
+        }
+        while (true) {
+          let next = null;
+          for (const node of nodes) {
+            if (!settled.has(node.id) && (next === null || distances[node.id] < distances[next])) next = node.id;
+          }
+          if (next === null || distances[next] === Infinity) break;
+          current = next;
+          activeEdge = null;
+          snapshot("choose", `在未访问节点中，<strong>${next}</strong> 的暂定距离最小（${distances[next]}），选它继续。`);
+          settled.add(next);
+          snapshot("settle", `节点 <strong>${next}</strong> 的最短距离已确定为 <strong>${distances[next]}</strong>。`);
+          for (const neighbor of adjacency[next]) {
+            const key = edgeKey(next, neighbor.to);
+            activeEdge = key;
+            seenEdges.add(key);
+            if (settled.has(neighbor.to)) {
+              snapshot("relax", `边 ${next}—${neighbor.to} 指向已确定节点，不需要再次更新。`);
+              continue;
+            }
+            const candidate = distances[next] + neighbor.weight;
+            if (candidate < distances[neighbor.to]) {
+              const old = distances[neighbor.to];
+              distances[neighbor.to] = candidate;
+              previous[neighbor.to] = next;
+              snapshot("relax", `经由 <strong>${next}</strong> 到 ${neighbor.to} 的代价为 ${distances[next]} + ${neighbor.weight} = <strong>${candidate}</strong>${old === Infinity ? "，首次找到可达路径" : `，比原来的 ${old} 更短`}。`);
+            } else {
+              snapshot("relax", `经由 ${next} 到 ${neighbor.to} 的代价为 ${candidate}，不优于当前距离 ${distances[neighbor.to]}，保持不变。`);
+            }
+          }
+        }
+        current = null;
+        activeEdge = null;
+        const target = targetSelect.value;
+        if (distances[target] !== Infinity) {
+          let cursor = target;
+          finalPath = [cursor];
+          while (cursor !== source && previous[cursor]) {
+            cursor = previous[cursor];
+            finalPath.unshift(cursor);
+          }
+        }
+        snapshot("finish", distances[target] === Infinity
+          ? `所有可达节点都已确定；从 ${source} 无法到达 <strong>${target}</strong>。`
+          : `全部节点计算完毕。到 <strong>${target}</strong> 的最短距离是 <strong>${distances[target]}</strong>，路径：<strong>${finalPath.join(" → ")}</strong>。`,
+          { finalPath: [...finalPath] });
+      }
+      function setEvent(event) {
+        distances = { ...event.distances };
+        previous = { ...event.previous };
+        settled = new Set(event.settled);
+        current = event.active;
+        activeEdge = event.activeEdge;
+        seenEdges = new Set(event.seenEdges);
+        finalPath = event.finalPath || [];
+        render(event);
+      }
+      function render(event = null) {
+        const source = sourceSelect.value;
+        const pathEdges = new Set(finalPath.slice(1).map((node, i) => edgeKey(node, finalPath[i])));
+        graph.querySelectorAll(".edge-line").forEach(line => {
+          const key = line.getAttribute("data-edge");
+          line.setAttribute("class", `edge-line${seenEdges.has(key) ? " seen" : ""}${activeEdge === key ? " active" : ""}${pathEdges.has(key) ? " path" : ""}`);
+        });
+        for (const node of nodes) {
+          const group = graph.querySelector(`[data-node="${node.id}"]`);
+          group.setAttribute("class", `node-group${settled.has(node.id) ? " settled" : ""}${current === node.id ? " current" : ""}${source === node.id ? " source" : ""}${finalPath.includes(node.id) ? " path-node" : ""}`);
+          group.setAttribute("aria-label", `节点 ${node.id}，距离 ${distances[node.id] === Infinity ? "无穷" : distances[node.id]}${settled.has(node.id) ? "，已确定" : ""}`);
+          graph.querySelector(`[data-node-dist="${node.id}"]`).textContent = distances[node.id] === Infinity ? "∞" : `d=${distances[node.id]}`;
+        }
+        renderDistances();
+        const count = events.length;
+        document.getElementById("step-count").textContent = `第 ${stepIndex} / ${count} 步`;
+        document.getElementById("progress-fill").style.width = `${count ? stepIndex / count * 100 : 0}%`;
+        const pill = document.getElementById("status-pill");
+        pill.className = `status-pill${timer ? " running" : ""}${stepIndex >= count && count ? " done" : ""}`;
+        pill.textContent = timer ? "演示中" : stepIndex >= count && count ? "已完成" : stepIndex ? "逐步探索中" : "准备开始";
+        document.getElementById("step-copy").innerHTML = event ? event.text : "选择起点与目标，然后开始演示，或按 <strong>前进一步</strong> 手动探索。";
+        document.querySelectorAll(".code-line").forEach(line => line.classList.toggle("active", !!event && line.dataset.line === event.line));
+        const ended = stepIndex >= count;
+        stepButton.disabled = !!timer || ended;
+        playButton.disabled = ended;
+        document.getElementById("play-label").textContent = timer ? "暂停演示" : "开始演示";
+        document.getElementById("play-icon").textContent = timer ? "Ⅱ" : "▶";
+        document.getElementById("play-button").setAttribute("aria-label", timer ? "暂停演示" : "开始演示");
+      }
+      function renderDistances() {
+        const list = document.getElementById("distance-list");
+        list.querySelectorAll(".distance-row:not(.header)").forEach(row => row.remove());
+        for (const node of nodes) {
+          const row = document.createElement("div");
+          row.className = "distance-row";
+          row.setAttribute("role", "row");
+          const name = document.createElement("span");
+          name.className = "distance-node";
+          const chip = document.createElement("i");
+          chip.className = `mini-node${settled.has(node.id) ? " settled" : ""}`;
+          chip.textContent = node.id;
+          name.append(chip, document.createTextNode(node.id === sourceSelect.value ? "起点" : node.id === targetSelect.value ? "目标" : ""));
+          const distance = document.createElement("span");
+          distance.className = `dist-value${distances[node.id] === Infinity ? " infinite" : ""}`;
+          distance.textContent = distances[node.id] === Infinity ? "∞" : distances[node.id];
+          const pred = document.createElement("span");
+          pred.className = "predecessor";
+          pred.textContent = previous[node.id] || "—";
+          row.append(name, distance, pred);
+          list.append(row);
+        }
+      }
+      function stop() {
+        if (timer) clearInterval(timer);
+        timer = null;
+      }
+      function advance() {
+        if (stepIndex >= events.length) { stop(); render(events.at(-1)); return; }
+        stepIndex += 1;
+        setEvent(events[stepIndex - 1]);
+        if (stepIndex >= events.length) stop();
+        render(events[stepIndex - 1]);
+      }
+      function start() {
+        if (timer) {
+          stop();
+          render(events[stepIndex - 1] || null);
+          return;
+        }
+        if (stepIndex >= events.length) return;
+        const delay = 1450 / speed;
+        timer = setInterval(advance, delay);
+        render(events[stepIndex - 1] || null);
+        advance();
+      }
+      function reset() {
+        stop();
+        stepIndex = 0;
+        calculate();
+        const initial = events[0];
+        setEvent({ ...initial, distances: Object.fromEntries(nodes.map(node => [node.id, node.id === sourceSelect.value ? 0 : Infinity])), settled: [], active: null, activeEdge: null, seenEdges: [] });
+      }
+      sourceSelect.addEventListener("change", reset);
+      targetSelect.addEventListener("change", () => {
+        reset();
+      });
+      stepButton.addEventListener("click", advance);
+      playButton.addEventListener("click", start);
+      resetButton.addEventListener("click", reset);
+      speedInput.addEventListener("input", () => {
+        speed = Number(speedInput.value) / 3;
+        document.getElementById("speed-value").textContent = `${speed.toFixed(1)}×`;
+        if (timer) { stop(); start(); }
+      });
+      document.addEventListener("keydown", event => {
+        if (event.code !== "Space" || ["SELECT", "INPUT", "BUTTON"].includes(document.activeElement.tagName)) return;
+        event.preventDefault();
+        if (timer) start(); else if (!stepButton.disabled) advance();
+      });
+      buildGraph();
+      populateSelects();
+      reset();
+    })();
+  </script>
+</body>
+</html>
